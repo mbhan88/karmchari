@@ -28,13 +28,26 @@ jobs:
           NDK_DIR="$SDK_ROOT/ndk/$NDK_VERSION"
 
           if [ ! -f "$NDK_DIR/build/cmake/android.toolchain.cmake" ]; then
-            yes | sdkmanager --sdk_root="$SDK_ROOT" "ndk;$NDK_VERSION"
+            EXISTING_NDK="$(find "$SDK_ROOT/ndk" -maxdepth 2 -name android.toolchain.cmake 2>/dev/null | head -n 1 || true)"
+            if [ -n "$EXISTING_NDK" ]; then
+              NDK_DIR="$(cd "$(dirname "$EXISTING_NDK")/../.." && pwd)"
+            else
+              SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+              if [ -n "$SDKMANAGER" ]; then
+                yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" "ndk;$NDK_VERSION"
+              else
+                curl -fsSL "https://dl.google.com/android/repository/android-ndk-r27c-linux.zip" -o /tmp/ndk.zip
+                unzip -q /tmp/ndk.zip -d /tmp/ndk-extract
+                mkdir -p "$SDK_ROOT/ndk"
+                mv /tmp/ndk-extract/android-ndk-r27c "$NDK_DIR"
+              fi
+            fi
           fi
 
           echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
 
       - name: Install CMake & Ninja
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build unzip
 
       - name: Configure & build libkarmchari_llama.so
         env:
