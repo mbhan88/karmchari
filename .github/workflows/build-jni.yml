@@ -8,9 +8,6 @@ on:
       - "app/src/main/cpp/**"
       - ".github/workflows/build-jni.yml"
 
-env:
-  ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.2.12479018
-
 jobs:
   build-jni:
     runs-on: ubuntu-latest
@@ -18,17 +15,29 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Setup Android NDK r27c
-        uses: android-actions/setup-ndk@v3
-        with:
-          ndk-version: r27c
+      - name: Resolve Android NDK
+        run: |
+          set -e
+          NDK_ROOT=""
+          for d in \
+            "${ANDROID_NDK_HOME:-}" \
+            "${ANDROID_NDK_LATEST_HOME:-}" \
+            "/usr/local/lib/android/sdk/ndk/27.2.12479018" \
+            /usr/local/lib/android/sdk/ndk/*; do
+            if [ -n "$d" ] && [ -f "$d/build/cmake/android.toolchain.cmake" ]; then
+              NDK_ROOT="$d"
+              break
+            fi
+          done
+          echo "Using NDK_ROOT=$NDK_ROOT"
+          test -n "$NDK_ROOT"
+          echo "NDK_ROOT=$NDK_ROOT" >> "$GITHUB_ENV"
 
       - name: Configure & build libkarmchari_llama.so
         run: |
           set -e
           SRC_DIR="app/src/main/cpp"
           BUILD_DIR="jni-build/arm64-v8a"
-          NDK_ROOT="${ANDROID_NDK_HOME:-$ANDROID_NDK_LATEST_HOME}"
 
           cmake -S "$SRC_DIR" -B "$BUILD_DIR" -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$NDK_ROOT/build/cmake/android.toolchain.cmake" \
@@ -41,7 +50,6 @@ jobs:
       - name: Pack all arm64-v8a shared libs
         run: |
           set -e
-          NDK_ROOT="${ANDROID_NDK_HOME:-$ANDROID_NDK_LATEST_HOME}"
           OUT_DIR="jni-out/arm64-v8a"
           rm -rf "$OUT_DIR"
           mkdir -p "$OUT_DIR"
