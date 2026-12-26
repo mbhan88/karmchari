@@ -3,10 +3,8 @@ name: Build Karmchari JNI (arm64-v8a)
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
-    paths:
-      - "app/src/main/cpp/**"
-      - ".github/workflows/build-jni.yml"
+    branches:
+      - main
 
 jobs:
   build-jni:
@@ -14,70 +12,45 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-      - name: Resolve Android NDK
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+        with:
+          ndk-version: "28.2.13676358"
+
+      - name: Configure CMake (arm64-v8a)
         run: |
-          set -e
-          NDK_ROOT=""
-          for d in \
-            "${ANDROID_NDK_HOME:-}" \
-            "${ANDROID_NDK_LATEST_HOME:-}" \
-            "/usr/local/lib/android/sdk/ndk/27.2.12479018" \
-            /usr/local/lib/android/sdk/ndk/*; do
-            if [ -n "$d" ] && [ -f "$d/build/cmake/android.toolchain.cmake" ]; then
-              NDK_ROOT="$d"
-              break
-            fi
-          done
-          echo "Using NDK_ROOT=$NDK_ROOT"
-          test -n "$NDK_ROOT"
-          echo "NDK_ROOT=$NDK_ROOT" >> "$GITHUB_ENV"
-
-      - name: Configure & build libkarmchari_llama.so
-        run: |
-          set -e
-          SRC_DIR="app/src/main/cpp"
-          BUILD_DIR="jni-build/arm64-v8a"
-
-          cmake -S "$SRC_DIR" -B "$BUILD_DIR" -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE="$NDK_ROOT/build/cmake/android.toolchain.cmake" \
+          cmake -S app/src/main/cpp -B build-jni \
+            -G Ninja \
+            -DCMAKE_SYSTEM_NAME=Android \
+            -DCMAKE_SYSTEM_VERSION=26 \
             -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_NDK="$ANDROID_NDK_HOME" \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
             -DCMAKE_BUILD_TYPE=Release \
-            -DUSE_LLAMA_CPP=ON \
-            -DBUILD_SHARED_LIBS=ON
+            -DUSE_LLAMA_CPP=ON
 
-          cmake --build "$BUILD_DIR" --parallel
+      - name: Build libkarmchari_llama.so
+        run: cmake --build build-jni --target karmchari_llama -j
 
-      - name: Pack all arm64-v8a shared libs
+      - name: Verify JNI_OnLoad export
         run: |
-          set -e
-          OUT_DIR="jni-out/arm64-v8a"
-          rm -rf "$OUT_DIR"
-          mkdir -p "$OUT_DIR"
+          NM="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          "$NM" -D build-jni/libkarmchari_llama.so | grep -E "JNI_OnLoad|LocalLlama"
 
-          # 1. Build output ke saare .so
-          find jni-build/arm64-v8a -name "*.so" -exec cp -f {} "$OUT_DIR/" \;
+      - name: Stage arm64-v8a files for mobile jniLibs
+        run: |
+          mkdir -p out/jniLibs/arm64-v8a
+          find build-jni -name "*.so" -exec cp -f {} out/jniLibs/arm64-v8a/ \;
+          cp -f "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" out/jniLibs/arm64-v8a/ || true
+          OMP_SO="$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/lib/clang" -path "*aarch64*libomp.so" 2>/dev/null | head -n 1)"
+          [ -n "$OMP_SO" ] && cp -f "$OMP_SO" out/jniLibs/arm64-v8a/ || true
+          ls -lh out/jniLibs/arm64-v8a/
 
-          # 2. NDK runtimes (libc++_shared + optional libomp)
-          find "$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android" \
-            -name "libc++_shared.so" -exec cp -f {} "$OUT_DIR/" \;
-          find "$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64" \
-            -path "*/aarch64/*" -name "libomp.so" -exec cp -f {} "$OUT_DIR/" \; || true
-
-          echo "=== Packed libraries ==="
-          ls -lh "$OUT_DIR"
-
-          echo "=== NEEDED entries ==="
-          OBJDUMP="$(find "$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin" -name "llvm-objdump" | head -n 1)"
-          for so in "$OUT_DIR"/*.so; do
-            echo "--- $(basename "$so") ---"
-            "$OBJDUMP" -p "$so" | grep NEEDED || true
-          done
-
-      - name: Upload JNI artifact
+      - name: Upload mobile JNI artifact
         uses: actions/upload-artifact@v4
         with:
-          name: karmchari-jni-arm64-v8a
-          path: jni-out/arm64-v8a/*.so
-          if-no-files-found: error
+          name: karmchari-jniLibs-arm64-v8a
+          path: out/jniLibs/arm64-v8a/*.so
