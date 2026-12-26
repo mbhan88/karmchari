@@ -47,7 +47,9 @@ jobs:
         run: |
           NM="$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -name "llvm-nm" 2>/dev/null | head -n 1)"
           echo "NM=$NM"
-          "$NM" -D build-jni/libkarmchari_llama.so | grep -E "JNI_OnLoad|LocalLlama"
+          ls -lh build-jni/libkarmchari_llama.so
+          "$NM" -D --defined-only build-jni/libkarmchari_llama.so | head -n 80
+          "$NM" -D --defined-only build-jni/libkarmchari_llama.so | grep -E "JNI_OnLoad|LocalLlama|LlamaBridge|Java_com_karmchari" || true
 
       - name: Stage arm64-v8a files for mobile jniLibs
         run: |
