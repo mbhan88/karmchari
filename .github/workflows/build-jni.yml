@@ -1,2 +1,72 @@
-​app/src/main/cpp/CMakeLists.txt
-​app/src/main/cpp/llama-bridge.cpp
+name: Build Karmchari JNI (arm64-v8a)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "app/src/main/cpp/**"
+      - ".github/workflows/build-jni.yml"
+
+jobs:
+  build-jni:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Fetch llama.cpp into app/src/main/cpp/llama.cpp
+        run: |
+          SRC_DIR="app/src/main/cpp"
+          if [ ! -f "$SRC_DIR/llama.cpp/CMakeLists.txt" ] && [ ! -f "$SRC_DIR/llama.cpp-master/CMakeLists.txt" ]; then
+            git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "$SRC_DIR/llama.cpp"
+          fi
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+        with:
+          ndk-version: "27.2.12479018"
+          packages: |
+            platform-tools
+            platforms;android-36
+
+      - name: Install CMake & Ninja
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+
+      - name: Configure & build libkarmchari_llama.so
+        env:
+          NDK: ${{ env.ANDROID_NDK_HOME }}
+        run: |
+          SRC_DIR="app/src/main/cpp"
+          BUILD_DIR="jni-build/arm64-v8a"
+          OUT_DIR="jni-out/arm64-v8a"
+
+          USE_LLAMA="OFF"
+          if [ -f "$SRC_DIR/llama.cpp/CMakeLists.txt" ] || [ -f "$SRC_DIR/llama.cpp-master/CMakeLists.txt" ]; then
+            USE_LLAMA="ON"
+          fi
+
+          cmake -S "$SRC_DIR" -B "$BUILD_DIR" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_shared \
+            -DUSE_LLAMA_CPP="$USE_LLAMA" \
+            -DCMAKE_BUILD_TYPE=Release
+
+          cmake --build "$BUILD_DIR" -j
+
+          mkdir -p "$OUT_DIR"
+          cp "$BUILD_DIR/libkarmchari_llama.so" "$OUT_DIR/"
+          cp "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$OUT_DIR/"
+
+      - name: Verify ELF NEEDED entries
+        run: |
+          NDK="${{ env.ANDROID_NDK_HOME }}"
+          READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          "$READELF" -d jni-out/arm64-v8a/libkarmchari_llama.so | grep NEEDED || true
+
+      - name: Upload JNI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: karmchari-jni-arm64-v8a
+          path: jni-out/arm64-v8a/
