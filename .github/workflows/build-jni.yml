@@ -26,8 +26,8 @@ jobs:
         with:
           ndk-version: "27.2.12479018"
           packages: |
-            platform-tools
-            platforms;android-36
+            - "platform-tools"
+            - "platforms;android-36"
 
       - name: Install CMake & Ninja
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
