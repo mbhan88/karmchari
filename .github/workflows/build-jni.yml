@@ -22,9 +22,16 @@ jobs:
           fi
 
       - name: Setup Android NDK
-        uses: android-actions/setup-android@v3
-        with:
-          ndk-version: "27.2.12479018"
+        run: |
+          NDK_VERSION="27.2.12479018"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          NDK_DIR="$SDK_ROOT/ndk/$NDK_VERSION"
+
+          if [ ! -f "$NDK_DIR/build/cmake/android.toolchain.cmake" ]; then
+            yes | sdkmanager --sdk_root="$SDK_ROOT" "ndk;$NDK_VERSION"
+          fi
+
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
 
       - name: Install CMake & Ninja
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
