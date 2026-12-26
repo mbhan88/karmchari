@@ -50,6 +50,29 @@ jobs:
           fi
 
           echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+                - name: Pack all arm64-v8a shared libs
+        run: |
+          NDK="${{ env.ANDROID_NDK_HOME }}"
+          OUT_DIR="jni-out/arm64-v8a"
+          mkdir -p "$OUT_DIR"
+
+          # 1. Build output ke saare .so
+          find jni-build/arm64-v8a -name "*.so" -exec cp -f {} "$OUT_DIR/" \;
+
+          # 2. NDK runtimes (libc++_shared + libomp)
+          find "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android" \
+            \( -name "libc++_shared.so" -o -name "libomp.so" \) -exec cp -f {} "$OUT_DIR/" \;
+
+          echo "=== Packed libraries ==="
+          ls -lh "$OUT_DIR"
+
+          echo "=== NEEDED entries ==="
+          OBJDUMP="$(find "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin" -name "llvm-objdump" | head -n 1)"
+          for so in "$OUT_DIR"/*.so; do
+            echo "--- $(basename "$so") ---"
+            "$OBJDUMP" -p "$so" | grep NEEDED || true
+          done
+
 
       - name: Install CMake & Ninja
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build unzip
