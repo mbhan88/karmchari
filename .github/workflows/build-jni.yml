@@ -17,6 +17,9 @@ jobs:
       - name: Fetch llama.cpp into app/src/main/cpp/llama.cpp
         run: |
           SRC_DIR="app/src/main/cpp"
+          ls -la "$SRC_DIR"
+          find . -maxdepth 4 -iname "*cmake*" -o -iname "*llama-bridge*"
+
           if [ ! -f "$SRC_DIR/llama.cpp/CMakeLists.txt" ] && [ ! -f "$SRC_DIR/llama.cpp-master/CMakeLists.txt" ]; then
             git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "$SRC_DIR/llama.cpp"
           fi
