@@ -19,6 +19,8 @@ jobs:
           SRC_DIR="app/src/main/cpp"
           ls -la "$SRC_DIR"
           find . -maxdepth 4 -iname "*cmake*" -o -iname "*llama-bridge*"
+          ls -la "$SRC_DIR" && find app -maxdepth 5 -iname "*bridge*" -o -iname "*.cpp"
+
 
           if [ ! -f "$SRC_DIR/llama.cpp/CMakeLists.txt" ] && [ ! -f "$SRC_DIR/llama.cpp-master/CMakeLists.txt" ]; then
             git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "$SRC_DIR/llama.cpp"
